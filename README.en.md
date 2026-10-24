@@ -7,14 +7,16 @@ Centerline is an Obsidian plugin that provides Typora-style focus and typewriter
 ## Features
 
 - **Focus Mode** dims non-active editor lines while keeping the cursor line clear.
-- **Typewriter Mode** moves the cursor line toward the vertical center with smooth scrolling.
+  - Optionally keeps a configurable number of context lines around the cursor clear (0 clears everything but the cursor line).
+- **Typewriter Mode** moves the cursor line to the vertical center or the upper third of the editor with smooth scrolling.
+- **Zen Mode** is a persistent settings switch: enabling it turns on both modes at once, makes `F8` toggle them together, and suspends `F9`; disabling it restores everything.
 - Works in both **Live Preview** and **Source Mode**.
-- The two modes are independent and can be enabled together.
-- Modes are disabled after a plugin reload.
+- Focus Mode and Typewriter Mode are independent and can be enabled together.
+- Modes are disabled after a plugin reload; optionally, "Remember mode state" restores the last state on load.
 - Custom shortcuts support modifier keys, IME composition, macOS modifier display, conflict checks, persistence, and reset actions.
 - Default shortcuts:
-  - `F8`: Toggle Focus Mode
-  - `F9`: Toggle Typewriter Mode
+  - `F8`: Toggle Focus Mode; toggles both modes while Zen Mode is enabled
+  - `F9`: Toggle Typewriter Mode; suspended while Zen Mode is enabled
 
 Reading Mode is not modified.
 
@@ -41,13 +43,14 @@ You can also download `main.js`, `manifest.json`, and `styles.css` individually 
 
 Open **Settings > Community plugins > Centerline** to:
 
-- Adjust Focus Mode opacity.
-- Restore the default opacity.
-- Change the Focus Mode shortcut.
-- Change the Typewriter Mode shortcut.
-- Restore either shortcut or both defaults.
+- Adjust how many context lines around the cursor stay clear (0 for cursor line only).
+- Adjust Focus Mode opacity, or restore the default.
+- Choose the Typewriter Mode cursor position (vertical center / upper third).
+- Enable Zen Mode.
+- Enable "Remember mode state".
+- Change the Focus and Typewriter Mode shortcuts, and reset either or both.
 
-The default Focus Mode opacity is `42%`, and the saved value persists across plugin reloads.
+The default Focus Mode opacity is `42%` and the default context line count is `2`. Saved values persist across plugin reloads.
 
 ## Commands
 
@@ -55,8 +58,9 @@ The command palette provides:
 
 - Toggle Focus Mode
 - Toggle Typewriter Mode
+- Toggle Zen Mode
 
-The plugin does not assign fixed command hotkeys. Shortcuts are managed in the settings page.
+The plugin does not assign fixed command hotkeys and handles `F8` / `F9` itself. Do not bind these commands in Obsidian's own **Settings > Hotkeys** — both systems would react and each keypress would toggle twice.
 
 ## Development
 
@@ -66,6 +70,7 @@ The project follows the official Obsidian sample plugin layout and uses TypeScri
 npm install
 npm run build
 npm run dev
+npm test
 ```
 
 The build generates `main.js`. Copy it together with `manifest.json` and `styles.css` into the vault plugin folder.

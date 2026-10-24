@@ -1,11 +1,12 @@
 {
   "name": "centerline",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Focus and typewriter modes for Obsidian.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "node esbuild.config.mjs production"
+    "build": "node esbuild.config.mjs production",
+    "test": "vitest run"
   },
   "keywords": [
     "obsidian",
@@ -16,12 +17,13 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.13",
     "@types/node": "^22.10.2",
     "esbuild": "^0.24.2",
     "obsidian": "^1.7.2",
     "tslib": "^2.8.1",
     "typescript": "^5.7.2",
-    "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.43.13"
+    "vitest": "^3.2.7"
   }
 }

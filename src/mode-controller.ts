@@ -1,4 +1,4 @@
-export class TypewriterModeController {
+export class ModeController {
   enabled = false;
 
   constructor(private readonly onChange: () => void) {}

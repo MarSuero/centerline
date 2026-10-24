@@ -11,13 +11,21 @@ import {
   formatShortcut,
   shortcutFromKeyboardEvent
 } from "./shortcuts";
-import { CenterlineSettings, DEFAULT_SETTINGS, normalizeSettings } from "./settings";
+import {
+  CenterlineSettings,
+  DEFAULT_SETTINGS,
+  FOCUS_CONTEXT_LINES_MAX,
+  normalizeSettings,
+  normalizeTypewriterPosition
+} from "./settings";
 
 export interface SettingsHost {
   settings: CenterlineSettings;
   shortcutManager: ShortcutManager;
   saveSettings(): Promise<void>;
   refreshEditorViews(): void;
+  persistModes(): void;
+  setZenMode(enabled: boolean): void;
 }
 
 class ShortcutInput {
@@ -102,6 +110,20 @@ export class CenterlineSettingTab extends PluginSettingTab {
         heading: "专注模式",
         items: [
           {
+            name: "保持清晰的上下文行数",
+            desc: "光标所在行上下各保持清晰的行数，0 表示仅当前行清晰（全屏淡化）。",
+            control: {
+              type: "slider",
+              key: "focusContextLines",
+              min: 0,
+              max: FOCUS_CONTEXT_LINES_MAX,
+              step: 1,
+              defaultValue: DEFAULT_SETTINGS.focusContextLines,
+              displayFormat: (value) =>
+                value === 0 ? "仅当前行" : `上下各 ${value} 行`
+            }
+          },
+          {
             name: "非当前行透明度",
             desc: "数值越低，非当前行越淡；默认值为 42%。",
             control: {
@@ -123,7 +145,7 @@ export class CenterlineSettingTab extends PluginSettingTab {
           },
           {
             name: "专注模式快捷键",
-            desc: "按下快捷键录入组合键。默认快捷键为 F8。",
+            desc: "按下快捷键录入组合键。默认快捷键为 F8；禅模式开启时 F8 同时切换两个模式。",
             render: (setting) => this.renderShortcutSetting(setting, "focus")
           }
         ]
@@ -133,9 +155,52 @@ export class CenterlineSettingTab extends PluginSettingTab {
         heading: "打字机模式",
         items: [
           {
+            name: "光标行位置",
+            desc: "光标所在行停留在编辑区的垂直位置。",
+            control: {
+              type: "dropdown",
+              key: "typewriterPosition",
+              options: {
+                center: "垂直居中",
+                "upper-third": "偏上三分之一"
+              },
+              defaultValue: DEFAULT_SETTINGS.typewriterPosition
+            }
+          },
+          {
             name: "打字机模式快捷键",
-            desc: "按下快捷键录入组合键。默认快捷键为 F9。",
+            desc: "按下快捷键录入组合键。默认快捷键为 F9；禅模式开启期间暂时失效。",
             render: (setting) => this.renderShortcutSetting(setting, "typewriter")
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "禅模式",
+        items: [
+          {
+            name: "启用禅模式",
+            desc: "开启后立即同时启用专注与打字机模式，F8 变为同时切换两者，F9 暂时失效；关闭后全部恢复。",
+            control: {
+              type: "toggle",
+              key: "zenMode",
+              defaultValue: DEFAULT_SETTINGS.zenMode
+            }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "通用",
+        items: [
+          {
+            name: "记住模式状态",
+            desc: "插件加载时恢复上次关闭时的专注、打字机和禅模式状态。",
+            control: {
+              type: "toggle",
+              key: "rememberModes",
+              defaultValue: DEFAULT_SETTINGS.rememberModes
+            }
           }
         ]
       }
@@ -147,20 +212,67 @@ export class CenterlineSettingTab extends PluginSettingTab {
       return this.host.settings.focusOpacity;
     }
 
+    if (key === "focusContextLines") {
+      return this.host.settings.focusContextLines;
+    }
+
+    if (key === "typewriterPosition") {
+      return this.host.settings.typewriterPosition;
+    }
+
+    if (key === "rememberModes") {
+      return this.host.settings.rememberModes;
+    }
+
+    if (key === "zenMode") {
+      return this.host.settings.zenMode;
+    }
+
     return undefined;
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
-    if (key !== "focusOpacity" || typeof value !== "number") {
+    if (key === "focusOpacity" && typeof value === "number") {
+      this.host.settings.focusOpacity = normalizeSettings({
+        ...this.host.settings,
+        focusOpacity: value
+      }).focusOpacity;
+      this.host.refreshEditorViews();
+      await this.host.saveSettings();
       return;
     }
 
-    this.host.settings.focusOpacity = normalizeSettings({
-      ...this.host.settings,
-      focusOpacity: value
-    }).focusOpacity;
-    this.host.refreshEditorViews();
-    await this.host.saveSettings();
+    if (key === "focusContextLines" && typeof value === "number") {
+      this.host.settings.focusContextLines = normalizeSettings({
+        ...this.host.settings,
+        focusContextLines: value
+      }).focusContextLines;
+      this.host.refreshEditorViews();
+      await this.host.saveSettings();
+      return;
+    }
+
+    if (key === "typewriterPosition" && typeof value === "string") {
+      this.host.settings.typewriterPosition =
+        normalizeTypewriterPosition(value);
+      this.host.refreshEditorViews();
+      await this.host.saveSettings();
+      return;
+    }
+
+    if (key === "rememberModes" && typeof value === "boolean") {
+      this.host.settings.rememberModes = value;
+      if (value) {
+        this.host.persistModes();
+      } else {
+        await this.host.saveSettings();
+      }
+      return;
+    }
+
+    if (key === "zenMode" && typeof value === "boolean") {
+      this.host.setZenMode(value);
+    }
   }
 
   private renderShortcutSetting(setting: Setting, action: ShortcutAction): () => void {

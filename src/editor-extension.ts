@@ -1,14 +1,16 @@
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
-import { Extension, StateEffect } from "@codemirror/state";
-import { FocusModeController } from "./focus-mode";
-import { TypewriterModeController } from "./typewriter-mode";
+import { Extension, Range, StateEffect } from "@codemirror/state";
+import { ModeController } from "./mode-controller";
 
 export const refreshModesEffect = StateEffect.define<null>();
 
 export interface EditorModeHost {
-  readonly focusMode: FocusModeController;
-  readonly typewriterMode: TypewriterModeController;
+  readonly focusMode: ModeController;
+  readonly typewriterMode: ModeController;
   readonly focusOpacity: number;
+  readonly focusContextLines: number;
+  readonly typewriterRatio: number;
+  readonly typewriterSpace: string;
   registerEditorView(view: EditorView): void;
   unregisterEditorView(view: EditorView): void;
 }
@@ -78,6 +80,10 @@ class CenterlineEditorView {
       "--centerline-mode-focus-opacity",
       String(this.host.focusOpacity)
     );
+    this.view.dom.style.setProperty(
+      "--centerline-typewriter-space",
+      this.host.typewriterSpace
+    );
 
     if (!typewriterEnabled) {
       this.cancelScrollAnimation();
@@ -88,14 +94,35 @@ class CenterlineEditorView {
       return;
     }
 
-    const activeLine = this.view.state.doc.lineAt(this.view.state.selection.main.head);
-    this.decorations = Decoration.set([
-      Decoration.line({
-        attributes: {
-          class: "centerline-mode-focus-active"
-        }
-      }).range(activeLine.from)
-    ]);
+    this.decorations = this.buildFocusDecorations();
+  }
+
+  private buildFocusDecorations(): DecorationSet {
+    const doc = this.view.state.doc;
+    const context = Math.max(0, Math.floor(this.host.focusContextLines));
+    const activeLines = new Set<number>();
+
+    for (const range of this.view.state.selection.ranges) {
+      const line = doc.lineAt(range.head);
+      const first = Math.max(1, line.number - context);
+      const last = Math.min(doc.lines, line.number + context);
+      for (let number = first; number <= last; number += 1) {
+        activeLines.add(number);
+      }
+    }
+
+    const ranges: Range<Decoration>[] = [];
+    for (const number of activeLines) {
+      ranges.push(
+        Decoration.line({
+          attributes: {
+            class: "centerline-mode-focus-active"
+          }
+        }).range(doc.line(number).from)
+      );
+    }
+
+    return Decoration.set(ranges, true);
   }
 
   private scheduleScroll(force: boolean): void {
@@ -114,11 +141,11 @@ class CenterlineEditorView {
       }
 
       const position = this.view.state.selection.main.head;
-      if (!force && this.isPositionNearCenter(position)) {
+      if (!force && this.isPositionNearAlignPoint(position)) {
         return;
       }
 
-      this.scrollPositionToCenter(position);
+      this.scrollPositionToAlignPoint(position);
     });
   }
 
@@ -126,17 +153,20 @@ class CenterlineEditorView {
     return this.view.state.doc.lineAt(this.view.state.selection.main.head).number;
   }
 
-  private scrollPositionToCenter(position: number): void {
+  private alignPointTop(): number {
+    const scrollerRect = this.view.scrollDOM.getBoundingClientRect();
+    return scrollerRect.top + scrollerRect.height * this.host.typewriterRatio;
+  }
+
+  private scrollPositionToAlignPoint(position: number): void {
     const coordinates = this.view.coordsAtPos(position);
     if (!coordinates) {
       return;
     }
 
     const scroller = this.view.scrollDOM;
-    const scrollerRect = scroller.getBoundingClientRect();
     const positionCenter = (coordinates.top + coordinates.bottom) / 2;
-    const scrollerCenter = (scrollerRect.top + scrollerRect.bottom) / 2;
-    const targetTop = scroller.scrollTop + positionCenter - scrollerCenter;
+    const targetTop = scroller.scrollTop + positionCenter - this.alignPointTop();
     const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     const clampedTop = Math.max(0, Math.min(targetTop, maxScrollTop));
 
@@ -184,17 +214,14 @@ class CenterlineEditorView {
     }
   }
 
-  private isPositionNearCenter(position: number): boolean {
+  private isPositionNearAlignPoint(position: number): boolean {
     const coordinates = this.view.coordsAtPos(position);
     if (!coordinates) {
       return false;
     }
 
-    const scrollerRect = this.view.scrollDOM.getBoundingClientRect();
     const positionCenter = (coordinates.top + coordinates.bottom) / 2;
-    const scrollerCenter = (scrollerRect.top + scrollerRect.bottom) / 2;
-
-    return Math.abs(positionCenter - scrollerCenter) < 8;
+    return Math.abs(positionCenter - this.alignPointTop()) < 8;
   }
 }
 
